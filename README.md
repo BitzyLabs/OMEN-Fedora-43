@@ -1,4 +1,11 @@
-Machine-specific setup, tuning, and recovery scripts for Fedora 43 on this HP OMEN 15 profile.
+Machine-specific setup, tuning, upgrade, and recovery scripts for this HP OMEN 15 Fedora Workstation profile.
+
+Current known-good state:
+- Fedora 44 Workstation is booting on kernel `6.19.14-300.fc44.x86_64`.
+- NVIDIA is loading under Secure Boot with signer `bitzyOMN_1777103913_00e66fd5`.
+- Suspend remains set to `mem_sleep_default=s2idle`, with `/sys/power/mem_sleep` showing `[s2idle] deep`.
+- The text LUKS prompt path remains active through `plymouth.enable=0`.
+- `systemctl --failed --no-pager` reports no failed units after the Fedora 44 upgrade.
 
 Start here:
 - `00_fedora43_omen15_guided_setup.sh`: interactive launcher for a fresh install or later maintenance. This is the main entrypoint for this folder.
@@ -26,12 +33,16 @@ Fresh-install safe scripts:
 
 Recovery or migration scripts:
 - `40_safe_boot_cleanup.sh`: one-time cleanup helper for malformed `crypttab` lines, stale readahead rules, and stale NumLock service config. This is primarily for fixing previous local script damage, not for a clean new install.
+- `90_prepare_fedora44_upgrade.sh`: Fedora 43 to Fedora 44 upgrade helper for this machine. Disables the problematic `pgAdmin4`, `nextdns`, and `NetBird` package repos, keeps the active systemd-resolved NextDNS setup intact, refreshes Fedora 43 packages, downloads the Fedora 44 offline upgrade payload, and then asks before rebooting into the upgrade. This was used successfully for the Fedora 44 migration.
+- `91_restore_gnome_extensions_after_fedora44.sh`: restores the user GNOME extensions that were temporarily disabled before the Fedora 44 upgrade. It intentionally does not restore `gtk4-ding@smedius.gitlab.com`, because that extension was tied to the previous GNOME startup freeze. This script was run after Fedora 44 booted successfully.
 
 Deprecated scripts:
 - `deprecated/90_bootup_numlock_wrong_cpu_service.sh`: originally mislabeled as a NumLock script, but actually created a CPU-governor service.
 - `deprecated/95_enable_numlockx_system_service_wayland.sh`: legacy system-service `numlockx` approach. Not suitable for this GNOME Wayland session.
 
 Machine notes:
+- Active NextDNS on this machine is configured through `/etc/systemd/resolved.conf.d/nextdns.conf`, not through the `nextdns` RPM repo or daemon. Disabling the `nextdns` package repo for Fedora upgrades does not remove the active DNS-over-TLS setup.
+- Fedora 44 upgrade prep left the broken `pgAdmin4`, `nextdns`, and `NetBird` package repos disabled. Re-enable them only after confirming their Fedora 44 metadata and signing keys are healthy.
 - The graphical-session `numlockx` user service was removed because it triggered portal and screencast prompts under GNOME Wayland.
 - The early-boot NumLock path for this machine should come from `dracut`, not from `numlockx`.
 - On this Fedora build, `rd.plymouth=0` was not enough because `plymouth-start.service` still honors `plymouth.enable=0`. The text LUKS workaround therefore uses `plymouth.enable=0`.
