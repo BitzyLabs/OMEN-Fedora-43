@@ -4,6 +4,8 @@
 # 2) Switch CPU governor to performance (persistent via systemd)
 # Safe, interactive, audits first
 # On this machine, the persistent performance governor increases heat and fan noise.
+# For the current 32GB RAM configuration, prefer 32_apply_32gb_ram_policy.sh
+# unless you explicitly want persistent CPU performance mode.
 
 set -e
 
@@ -110,6 +112,19 @@ echo "CPU Cores: $(get_cpu_cores)"
 echo "Current CPU Governor: $(get_cpu_governor)"
 echo "Total RAM: $(get_total_ram) GB"
 echo "Current ZRAM Size: $(get_zram_size) MB"
+if [ "$(get_total_ram)" -ge 28 ]; then
+    echo "32GB RAM profile detected. For everyday use, prefer 32_apply_32gb_ram_policy.sh over persistent CPU performance mode."
+fi
+if [ -r /sys/class/power_supply/ADP1/online ]; then
+    ac_online=$(cat /sys/class/power_supply/ADP1/online)
+    battery_status=$(cat /sys/class/power_supply/BAT0/status 2>/dev/null || echo "unknown")
+    battery_capacity=$(cat /sys/class/power_supply/BAT0/capacity 2>/dev/null || echo "unknown")
+    echo "AC Adapter Online: $ac_online"
+    echo "Battery Status: $battery_status (${battery_capacity}%)"
+    if [ "$ac_online" = "0" ]; then
+        echo "WARNING: AC power is not currently accepted by the OS. Avoid persistent performance mode until charger detection is fixed."
+    fi
+fi
 
 # -----------------------------
 # 2) Recommend Tweaks

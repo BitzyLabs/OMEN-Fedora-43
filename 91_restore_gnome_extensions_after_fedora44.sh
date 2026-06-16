@@ -2,12 +2,18 @@
 set -euo pipefail
 
 extensions=(
-  "dash-to-panel@jderose9.github.com"
-  "clipboard-indicator@tudmotu.com"
-  "ShutdownTimer@deminder"
-  "save-my-windows@lukastymo.com"
-  "disconnect-wifi@kgshank.net"
   "add-to-desktop@tommimon.github.com"
+  "ShutdownTimer@deminder"
+  "clipboard-indicator@tudmotu.com"
+  "dash-to-dock@micxgx.gmail.com"
+  "drive-menu@gnome-shell-extensions.gcampax.github.com"
+  "burn-my-windows@schneegans.github.com"
+  "CoverflowAltTab@palatis.blogspot.com"
+  "todoit@wassimbj.github.io"
+  "monitor@astraext.github.io"
+  "ding@rastersoft.com"
+  "background-logo@fedorahosted.org"
+  "places-menu@gnome-shell-extensions.gcampax.github.com"
 )
 
 if ! command -v gnome-extensions >/dev/null 2>&1; then
@@ -15,8 +21,9 @@ if ! command -v gnome-extensions >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "Restoring user GNOME extensions that were disabled before the Fedora 44 upgrade."
-echo "gtk4-ding@smedius.gitlab.com is intentionally not restored because it was tied to the previous session freeze."
+echo "Restoring the known-working GNOME extension set for this Fedora 44 install."
+echo "gtk4-ding@smedius.gitlab.com is intentionally not restored because it was tied to a previous session freeze."
+echo "Older panel/session extensions dash-to-panel, save-my-windows, and disconnect-wifi are also not restored by this script."
 echo
 
 for extension in "${extensions[@]}"; do

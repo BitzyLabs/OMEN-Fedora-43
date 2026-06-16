@@ -7,6 +7,7 @@ set -euo pipefail
 detect_root_mapper() {
     local root_source
     root_source="$(findmnt -no SOURCE / 2>/dev/null || true)"
+    root_source="${root_source%%\[*}"
     if [[ "$root_source" == /dev/mapper/* ]]; then
         basename "$root_source"
     fi

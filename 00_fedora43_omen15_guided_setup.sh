@@ -38,6 +38,7 @@ has_cmdline_arg() {
 root_mapper() {
   local root_source
   root_source="$(findmnt -no SOURCE / 2>/dev/null || true)"
+  root_source="${root_source%%\[*}"
   if [[ "${root_source}" == /dev/mapper/* ]]; then
     basename "${root_source}"
   fi
@@ -47,12 +48,16 @@ nvme_device() {
   lsblk -dno NAME,TYPE | awk '$2=="disk" && $1 ~ /^nvme/ { print $1; exit }'
 }
 
+root_discard_active() {
+  findmnt -no OPTIONS / 2>/dev/null | grep -qw "discard=async"
+}
+
 nvme_tuning_applied() {
   local mapper nvme
   mapper="$(root_mapper)"
   nvme="$(nvme_device)"
   [[ -n "${mapper}" && -n "${nvme}" ]] || return 1
-  grep -qE "^${mapper}[[:space:]].*discard" /etc/crypttab 2>/dev/null &&
+  root_discard_active &&
   [[ ! -e /etc/udev/rules.d/60-readahead.rules ]] &&
   [[ -f /etc/udev/rules.d/60-nvme-scheduler.rules ]] &&
   grep -q "KERNEL==\"${nvme}\"" /etc/udev/rules.d/60-nvme-scheduler.rules 2>/dev/null &&
@@ -78,8 +83,32 @@ nvidia_setup_applied() {
   has_cmdline_arg "mem_sleep_default=s2idle"
 }
 
+power_profile() {
+  powerprofilesctl get 2>/dev/null || echo "unknown"
+}
+
+ac_adapter_state() {
+  local online
+  online="$(cat /sys/class/power_supply/ADP1/online 2>/dev/null || echo "unknown")"
+  case "${online}" in
+    1) echo "online" ;;
+    0) echo "offline/not accepted by OS" ;;
+    *) echo "${online}" ;;
+  esac
+}
+
+battery_summary() {
+  local status capacity
+  status="$(cat /sys/class/power_supply/BAT0/status 2>/dev/null || echo "unknown")"
+  capacity="$(cat /sys/class/power_supply/BAT0/capacity 2>/dev/null || echo "unknown")"
+  echo "${status}, ${capacity}%"
+}
+
 print_status() {
   echo "Current detected state:"
+  echo "- Power profile: $(power_profile)"
+  echo "- AC adapter: $(ac_adapter_state)"
+  echo "- Battery: $(battery_summary)"
   if nvme_tuning_applied; then
     echo "- NVMe SSD tuning: already applied"
   else
@@ -172,13 +201,25 @@ run_nvidia_step2() {
   run_root_script "${script_dir}/81_nvidia_secure_boot_suspend_step2.sh"
 }
 
+run_charging_diagnostics() {
+  run_user_script "${script_dir}/92_charging_diagnostics.sh"
+}
+
+run_restore_gnome_extensions() {
+  run_user_script "${script_dir}/91_restore_gnome_extensions_after_fedora44.sh"
+}
+
+run_32gb_ram_policy() {
+  run_root_script "${script_dir}/32_apply_32gb_ram_policy.sh"
+}
+
 print_context() {
   local vendor product fedora
   vendor="$(cat /sys/devices/virtual/dmi/id/sys_vendor 2>/dev/null || echo "unknown")"
   product="$(cat /sys/devices/virtual/dmi/id/product_name 2>/dev/null || echo "unknown")"
   fedora="$(rpm -E %fedora 2>/dev/null || echo "unknown")"
 
-  echo "Fedora ${fedora} guided setup for this HP OMEN 15 script set."
+  echo "Fedora ${fedora} guided setup and maintenance for this HP OMEN 15 script set."
   echo "Detected vendor: ${vendor}"
   echo "Detected product: ${product}"
   echo
@@ -267,15 +308,18 @@ Choose an action:
   3) Apply NVMe SSD tuning
   4) Cleanup stale boot/crypttab/numlock config
   5) Enable persistent CPU/ZRAM performance profile
-  6) Revert to balanced CPU policy
-  7) Enable early-boot NumLock via dracut
-  8) Force text LUKS prompt for NumLock
-  9) Restore graphical LUKS prompt
- 10) Enable verbose text boot
- 11) Restore quiet boot
- 12) NVIDIA Secure Boot + suspend step 1
- 13) NVIDIA Secure Boot + suspend step 2
- 14) Exit
+  6) Apply 32GB RAM memory policy
+  7) Revert to balanced CPU policy
+  8) Enable early-boot NumLock via dracut
+  9) Force text LUKS prompt for NumLock
+ 10) Restore graphical LUKS prompt
+ 11) Enable verbose text boot
+ 12) Restore quiet boot
+ 13) NVIDIA Secure Boot + suspend step 1
+ 14) NVIDIA Secure Boot + suspend step 2
+ 15) Charging diagnostics
+ 16) Restore known-working GNOME extension set
+ 17) Exit
 EOF
 }
 
@@ -284,22 +328,25 @@ main() {
 
   while true; do
     show_menu
-    read -rp "Enter choice [1-14]: " choice
+    read -rp "Enter choice [1-17]: " choice
     case "${choice}" in
       1) recommended_flow ;;
       2) run_user_script "${script_dir}/10_storage_audit.sh" ;;
       3) run_nvme_tuning ;;
       4) run_root_script "${script_dir}/40_safe_boot_cleanup.sh" ;;
       5) run_user_script "${script_dir}/30_zram_and_persistent_cpu_performance.sh" ;;
-      6) run_root_script "${script_dir}/50_balanced_cpu_policy.sh" ;;
-      7) run_numlock_dracut ;;
-      8) run_text_luks ;;
-      9) run_restore_graphical_luks ;;
-      10) run_verbose_boot ;;
-      11) run_restore_quiet_boot ;;
-      12) run_nvidia_step1 ;;
-      13) run_nvidia_step2 ;;
-      14) exit 0 ;;
+      6) run_32gb_ram_policy ;;
+      7) run_root_script "${script_dir}/50_balanced_cpu_policy.sh" ;;
+      8) run_numlock_dracut ;;
+      9) run_text_luks ;;
+      10) run_restore_graphical_luks ;;
+      11) run_verbose_boot ;;
+      12) run_restore_quiet_boot ;;
+      13) run_nvidia_step1 ;;
+      14) run_nvidia_step2 ;;
+      15) run_charging_diagnostics ;;
+      16) run_restore_gnome_extensions ;;
+      17) exit 0 ;;
       *) echo "Invalid choice." ;;
     esac
   done
