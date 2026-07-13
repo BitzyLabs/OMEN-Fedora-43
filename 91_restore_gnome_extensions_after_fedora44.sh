@@ -11,7 +11,6 @@ extensions=(
   "CoverflowAltTab@palatis.blogspot.com"
   "todoit@wassimbj.github.io"
   "monitor@astraext.github.io"
-  "ding@rastersoft.com"
   "background-logo@fedorahosted.org"
   "places-menu@gnome-shell-extensions.gcampax.github.com"
 )
@@ -23,6 +22,7 @@ fi
 
 echo "Restoring the known-working GNOME extension set for this Fedora 44 install."
 echo "gtk4-ding@smedius.gitlab.com is intentionally not restored because it was tied to a previous session freeze."
+echo "ding@rastersoft.com is intentionally not restored because it caused high CPU after boot."
 echo "Older panel/session extensions dash-to-panel, save-my-windows, and disconnect-wifi are also not restored by this script."
 echo
 

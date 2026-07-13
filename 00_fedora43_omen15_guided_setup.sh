@@ -83,6 +83,21 @@ nvidia_setup_applied() {
   has_cmdline_arg "mem_sleep_default=s2idle"
 }
 
+nvidia_closed_akmod_forced() {
+  [[ -f /etc/rpm/macros.omen-nvidia-closed ]] &&
+  grep -q '^%_without_kmod_nvidia_detect[[:space:]]\+1' /etc/rpm/macros.omen-nvidia-closed
+}
+
+nvidia_driver_bound() {
+  lspci -nnk 2>/dev/null |
+    awk '
+      /NVIDIA Corporation GP107M|NVIDIA Corporation.*GTX 1050 Ti/ { in_gpu=1; next }
+      in_gpu && /Kernel driver in use: nvidia/ { found=1 }
+      in_gpu && /^[0-9a-fA-F:.]+ / { in_gpu=0 }
+      END { exit found ? 0 : 1 }
+    '
+}
+
 power_profile() {
   powerprofilesctl get 2>/dev/null || echo "unknown"
 }
@@ -133,6 +148,16 @@ print_status() {
     echo "- NVIDIA Secure Boot + suspend setup: already configured"
   else
     echo "- NVIDIA Secure Boot + suspend setup: not fully detected"
+  fi
+  if nvidia_closed_akmod_forced; then
+    echo "- NVIDIA Pascal proprietary akmod override: already configured"
+  else
+    echo "- NVIDIA Pascal proprietary akmod override: not configured"
+  fi
+  if nvidia_driver_bound; then
+    echo "- NVIDIA GPU driver binding: nvidia"
+  else
+    echo "- NVIDIA GPU driver binding: not nvidia"
   fi
   echo
 }
@@ -199,6 +224,14 @@ run_nvidia_step2() {
     return 0
   fi
   run_root_script "${script_dir}/81_nvidia_secure_boot_suspend_step2.sh"
+}
+
+run_nouveau_binding_fix() {
+  if nvidia_closed_akmod_forced && nvidia_driver_bound; then
+    echo "NVIDIA proprietary akmod override is present and the GPU is already bound to nvidia. Skipping."
+    return 0
+  fi
+  run_root_script "${script_dir}/83_fix_nouveau_binding_fedora44.sh"
 }
 
 run_charging_diagnostics() {
@@ -317,9 +350,10 @@ Choose an action:
  12) Restore quiet boot
  13) NVIDIA Secure Boot + suspend step 1
  14) NVIDIA Secure Boot + suspend step 2
- 15) Charging diagnostics
- 16) Restore known-working GNOME extension set
- 17) Exit
+ 15) Fix nouveau binding NVIDIA GPU
+ 16) Charging diagnostics
+ 17) Restore known-working GNOME extension set
+ 18) Exit
 EOF
 }
 
@@ -328,7 +362,7 @@ main() {
 
   while true; do
     show_menu
-    read -rp "Enter choice [1-17]: " choice
+    read -rp "Enter choice [1-18]: " choice
     case "${choice}" in
       1) recommended_flow ;;
       2) run_user_script "${script_dir}/10_storage_audit.sh" ;;
@@ -344,9 +378,10 @@ main() {
       12) run_restore_quiet_boot ;;
       13) run_nvidia_step1 ;;
       14) run_nvidia_step2 ;;
-      15) run_charging_diagnostics ;;
-      16) run_restore_gnome_extensions ;;
-      17) exit 0 ;;
+      15) run_nouveau_binding_fix ;;
+      16) run_charging_diagnostics ;;
+      17) run_restore_gnome_extensions ;;
+      18) exit 0 ;;
       *) echo "Invalid choice." ;;
     esac
   done

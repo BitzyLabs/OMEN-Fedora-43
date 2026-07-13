@@ -1,9 +1,9 @@
 Machine-specific setup, tuning, upgrade, and recovery scripts for this HP OMEN 15 Fedora Workstation profile.
 
 Current known-good state:
-- Fedora 44 Workstation is booting on kernel `7.0.12-201.fc44.x86_64`.
-- NVIDIA is loading under Secure Boot with signer `bitzyOMN_1777103913_00e66fd5`.
+- Fedora 44 Workstation is booting on the Fedora 44 kernel series.
 - NVIDIA packages are on the RPM Fusion 595 series, with signed kmods present for the installed Fedora 44 kernels.
+- This GTX 1050 Ti Mobile / GP107M is Pascal-era and must use the proprietary NVIDIA kernel module flavor, not `nvidia-open`. `83_fix_nouveau_binding_fedora44.sh` persists that akmods override.
 - Suspend remains set to `mem_sleep_default=s2idle`, with `/sys/power/mem_sleep` showing `[s2idle] deep`.
 - The text LUKS prompt path remains active through `plymouth.enable=0`.
 - Verbose text boot is currently enabled.
@@ -37,11 +37,12 @@ Fresh-install safe scripts:
 - `73_restore_quiet_boot.sh`: rollback for `72_enable_verbose_text_boot.sh`. Restores the quieter Fedora boot style without touching the text LUKS prompt setting.
 - `80_nvidia_secure_boot_suspend_step1.sh`: NVIDIA + Secure Boot setup, step 1. Imports the akmods key into MOK, installs the driver stack, sets `mem_sleep_default=s2idle`, and enables the NVIDIA suspend services.
 - `81_nvidia_secure_boot_suspend_step2.sh`: NVIDIA + Secure Boot setup, step 2. Rebuilds signed NVIDIA modules and refreshes the initramfs after MOK enrollment.
+- `83_fix_nouveau_binding_fedora44.sh`: repair helper for Fedora 44/kernel updates where `nouveau` binds the NVIDIA GPU or RPM Fusion akmods accidentally builds the unsupported `nvidia-open` flavor for this Pascal GPU. Writes persistent blacklist/dracut config, forces the proprietary akmod path via `/etc/rpm/macros.omen-nvidia-closed`, rebuilds the current NVIDIA kmod, and refreshes the initramfs.
 
 Recovery or migration scripts:
 - `40_safe_boot_cleanup.sh`: one-time cleanup helper for malformed `crypttab` lines, stale readahead rules, and stale NumLock service config. This is primarily for fixing previous local script damage, not for a clean new install.
 - `90_prepare_fedora44_upgrade.sh`: Fedora 43 to Fedora 44 upgrade helper for this machine. Disables the problematic `pgAdmin4`, `nextdns`, and `NetBird` package repos, keeps the active systemd-resolved NextDNS setup intact, refreshes Fedora 43 packages, downloads the Fedora 44 offline upgrade payload, and then asks before rebooting into the upgrade. This was used successfully for the Fedora 44 migration.
-- `91_restore_gnome_extensions_after_fedora44.sh`: restores the current installed and active Fedora 44 GNOME extension set for this machine. It intentionally does not restore `gtk4-ding@smedius.gitlab.com`, `dash-to-panel`, `save-my-windows`, or `disconnect-wifi`.
+- `91_restore_gnome_extensions_after_fedora44.sh`: restores the current installed and active Fedora 44 GNOME extension set for this machine. It intentionally does not restore `gtk4-ding@smedius.gitlab.com`, `ding@rastersoft.com`, `dash-to-panel`, `save-my-windows`, or `disconnect-wifi`.
 - `92_charging_diagnostics.sh`: read-only charging diagnostic helper. Reports AC adapter state, battery state, installed kernels, and recent AC/battery kernel log lines. Use this when the laptop charges while powered off but not while Fedora is running.
 
 Deprecated scripts:
@@ -52,7 +53,7 @@ Machine notes:
 - Active NextDNS on this machine is configured through `/etc/systemd/resolved.conf.d/nextdns.conf`, not through the `nextdns` RPM repo or daemon. Disabling the `nextdns` package repo for Fedora upgrades does not remove the active DNS-over-TLS setup.
 - Current NextDNS DoT endpoint is `Lachie--FedoraWS-3a4964.dns.nextdns.io` with personalized IPv6 addresses `2a07:a8c0::3a:4964` and `2a07:a8c1::3a:4964`.
 - Fedora 44 upgrade prep left the broken `pgAdmin4`, `nextdns`, and `NetBird` package repos disabled. Re-enable them only after confirming their Fedora 44 metadata and signing keys are healthy.
-- The extension restore script is matched to the current installed and active GNOME extension set: `add-to-desktop`, `ShutdownTimer`, `clipboard-indicator`, `dash-to-dock`, `drive-menu`, `burn-my-windows`, `CoverflowAltTab`, `todoit`, `monitor`, `ding@rastersoft.com`, Fedora's `background-logo`, and `places-menu`.
+- The extension restore script is matched to the current installed and active GNOME extension set: `add-to-desktop`, `ShutdownTimer`, `clipboard-indicator`, `dash-to-dock`, `drive-menu`, `burn-my-windows`, `CoverflowAltTab`, `todoit`, `monitor`, Fedora's `background-logo`, and `places-menu`. It intentionally leaves DING disabled because `ding@rastersoft.com` caused high CPU after boot.
 - `cpu-performance.service` may be enabled as a persistent governor service from earlier tuning, but the current GNOME power profile can still be `power-saver`. Check both before assuming performance mode is active.
 - The graphical-session `numlockx` user service was removed because it triggered portal and screencast prompts under GNOME Wayland.
 - The early-boot NumLock path for this machine should come from `dracut`, not from `numlockx`.
@@ -60,5 +61,6 @@ Machine notes:
 - If you keep the text-mode LUKS prompt and also want scrolling boot messages afterward, use `72_enable_verbose_text_boot.sh`. That only removes `rhgb quiet`.
 - `20_nvme_ssd_optimise_and_audit.sh` now detects the current root mapper, so it is safer to reuse after a reinstall on the same machine.
 - Fedora 44/Btrfs can report `/` as `/dev/mapper/<luks-id>[/root]`. The launcher and NVMe tuning script strip the Btrfs subvolume suffix before deriving the mapper name, otherwise SSD tuning can be falsely reported as missing.
+- If `lspci` shows the NVIDIA GPU is not bound to `nvidia`, or kernel logs say `installed in this system is not supported by open nvidia.ko`, run `83_fix_nouveau_binding_fedora44.sh` and reboot before diagnosing GNOME display adapter selection.
 - `40_safe_boot_cleanup.sh` now filters malformed `crypttab` lines instead of restoring the previous install's hardcoded UUIDs.
 - Legacy filename copies `nvidia-suspend-step1.sh` and `nvidia-suspend-step2.sh` now live in this folder too for compatibility, but the canonical copies are `80_*` and `81_*`.
