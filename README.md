@@ -2,8 +2,8 @@ Machine-specific setup, tuning, upgrade, and recovery scripts for this HP OMEN 1
 
 Current known-good state:
 - Fedora 44 Workstation is booting on the Fedora 44 kernel series.
-- NVIDIA packages are on the RPM Fusion 595 series, with signed kmods present for the installed Fedora 44 kernels.
-- This GTX 1050 Ti Mobile / GP107M is Pascal-era and must use the proprietary NVIDIA kernel module flavor, not `nvidia-open`. `83_fix_nouveau_binding_fedora44.sh` persists that akmods override.
+- NVIDIA must use RPM Fusion's 580xx legacy branch on this GTX 1050 Ti Mobile; NVIDIA 595 intentionally ignores this GPU.
+- `83_fix_nouveau_binding_fedora44.sh` switches the system from the unsupported 595 branch to `xorg-x11-drv-nvidia-580xx`/`akmod-nvidia-580xx`, keeps nouveau out of initramfs, and persists the proprietary akmods override.
 - Suspend remains set to `mem_sleep_default=s2idle`, with `/sys/power/mem_sleep` showing `[s2idle] deep`.
 - The text LUKS prompt path remains active through `plymouth.enable=0`.
 - Verbose text boot is currently enabled.
@@ -35,9 +35,11 @@ Fresh-install safe scripts:
 - `71_restore_graphical_luks_prompt.sh`: rollback for `70_force_text_luks_prompt_for_numlock.sh`. Restores the graphical LUKS prompt.
 - `72_enable_verbose_text_boot.sh`: optional text-boot companion for `70_force_text_luks_prompt_for_numlock.sh`. Removes `rhgb quiet` so kernel and service messages stay visible during boot.
 - `73_restore_quiet_boot.sh`: rollback for `72_enable_verbose_text_boot.sh`. Restores the quieter Fedora boot style without touching the text LUKS prompt setting.
-- `80_nvidia_secure_boot_suspend_step1.sh`: NVIDIA + Secure Boot setup, step 1. Imports the akmods key into MOK, installs the driver stack, sets `mem_sleep_default=s2idle`, and enables the NVIDIA suspend services.
-- `81_nvidia_secure_boot_suspend_step2.sh`: NVIDIA + Secure Boot setup, step 2. Rebuilds signed NVIDIA modules and refreshes the initramfs after MOK enrollment.
-- `83_fix_nouveau_binding_fedora44.sh`: repair helper for Fedora 44/kernel updates where `nouveau` binds the NVIDIA GPU or RPM Fusion akmods accidentally builds the unsupported `nvidia-open` flavor for this Pascal GPU. Writes persistent blacklist/dracut config, forces the proprietary akmod path via `/etc/rpm/macros.omen-nvidia-closed`, rebuilds the current NVIDIA kmod, and refreshes the initramfs.
+- `80_nvidia_secure_boot_suspend_step1.sh`: NVIDIA + Secure Boot setup, step 1. Imports the akmods key into MOK, installs the 580xx legacy driver stack, sets `mem_sleep_default=s2idle`, and enables the NVIDIA suspend services.
+- `81_nvidia_secure_boot_suspend_step2.sh`: NVIDIA + Secure Boot setup, step 2. Rebuilds signed NVIDIA 580xx modules and refreshes the initramfs after MOK enrollment.
+- `83_fix_nouveau_binding_fedora44.sh`: repair helper for Fedora 44/kernel updates where `nouveau` binds the NVIDIA GPU or the unsupported NVIDIA 595 branch is installed. Switches to RPM Fusion 580xx legacy packages, writes persistent blacklist/dracut config, forces the proprietary akmod path via `/etc/rpm/macros.omen-nvidia-closed`, rebuilds the current NVIDIA kmod, and refreshes the initramfs.
+- `84_enable_default_nvidia_offload.sh`: user-session preference that makes newly launched GLX/Vulkan apps prefer NVIDIA render offload by default. The internal display panel still remains driven by Intel/i915 on this muxless Optimus laptop.
+- `85_restore_default_intel_rendering.sh`: removes the default NVIDIA offload environment preference and returns newly launched apps to Intel/system-default rendering.
 
 Recovery or migration scripts:
 - `40_safe_boot_cleanup.sh`: one-time cleanup helper for malformed `crypttab` lines, stale readahead rules, and stale NumLock service config. This is primarily for fixing previous local script damage, not for a clean new install.
@@ -61,6 +63,7 @@ Machine notes:
 - If you keep the text-mode LUKS prompt and also want scrolling boot messages afterward, use `72_enable_verbose_text_boot.sh`. That only removes `rhgb quiet`.
 - `20_nvme_ssd_optimise_and_audit.sh` now detects the current root mapper, so it is safer to reuse after a reinstall on the same machine.
 - Fedora 44/Btrfs can report `/` as `/dev/mapper/<luks-id>[/root]`. The launcher and NVMe tuning script strip the Btrfs subvolume suffix before deriving the mapper name, otherwise SSD tuning can be falsely reported as missing.
-- If `lspci` shows the NVIDIA GPU is not bound to `nvidia`, or kernel logs say `installed in this system is not supported by open nvidia.ko`, run `83_fix_nouveau_binding_fedora44.sh` and reboot before diagnosing GNOME display adapter selection.
+- If `lspci` shows the NVIDIA GPU is not bound to `nvidia`, or kernel logs say the GTX 1050 Ti is supported only through NVIDIA 580xx Legacy drivers, run `83_fix_nouveau_binding_fedora44.sh` and reboot before diagnosing GNOME display adapter selection.
+- Default NVIDIA app rendering is implemented through `~/.config/environment.d/90-nvidia-default-offload.conf`. This changes app rendering preference, not the physical display wiring: Intel still scans out the internal laptop panel.
 - `40_safe_boot_cleanup.sh` now filters malformed `crypttab` lines instead of restoring the previous install's hardcoded UUIDs.
 - Legacy filename copies `nvidia-suspend-step1.sh` and `nvidia-suspend-step2.sh` now live in this folder too for compatibility, but the canonical copies are `80_*` and `81_*`.

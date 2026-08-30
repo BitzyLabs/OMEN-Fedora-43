@@ -88,6 +88,10 @@ nvidia_closed_akmod_forced() {
   grep -q '^%_without_kmod_nvidia_detect[[:space:]]\+1' /etc/rpm/macros.omen-nvidia-closed
 }
 
+nvidia_580xx_installed() {
+  rpm -q xorg-x11-drv-nvidia-580xx akmod-nvidia-580xx >/dev/null 2>&1
+}
+
 nvidia_driver_bound() {
   lspci -nnk 2>/dev/null |
     awk '
@@ -96,6 +100,12 @@ nvidia_driver_bound() {
       in_gpu && /^[0-9a-fA-F:.]+ / { in_gpu=0 }
       END { exit found ? 0 : 1 }
     '
+}
+
+default_nvidia_offload_enabled() {
+  config_file="${HOME}/.config/environment.d/90-nvidia-default-offload.conf"
+  [[ -f "${config_file}" ]] &&
+  grep -q "^__NV_PRIME_RENDER_OFFLOAD=1" "${config_file}"
 }
 
 power_profile() {
@@ -149,6 +159,11 @@ print_status() {
   else
     echo "- NVIDIA Secure Boot + suspend setup: not fully detected"
   fi
+  if nvidia_580xx_installed; then
+    echo "- NVIDIA 580xx legacy driver stack: installed"
+  else
+    echo "- NVIDIA 580xx legacy driver stack: not installed"
+  fi
   if nvidia_closed_akmod_forced; then
     echo "- NVIDIA Pascal proprietary akmod override: already configured"
   else
@@ -158,6 +173,11 @@ print_status() {
     echo "- NVIDIA GPU driver binding: nvidia"
   else
     echo "- NVIDIA GPU driver binding: not nvidia"
+  fi
+  if default_nvidia_offload_enabled; then
+    echo "- Default app rendering preference: NVIDIA offload"
+  else
+    echo "- Default app rendering preference: Intel/system default"
   fi
   echo
 }
@@ -227,8 +247,8 @@ run_nvidia_step2() {
 }
 
 run_nouveau_binding_fix() {
-  if nvidia_closed_akmod_forced && nvidia_driver_bound; then
-    echo "NVIDIA proprietary akmod override is present and the GPU is already bound to nvidia. Skipping."
+  if nvidia_580xx_installed && nvidia_closed_akmod_forced && nvidia_driver_bound; then
+    echo "NVIDIA 580xx legacy stack is installed, the proprietary akmod override is present, and the GPU is bound to nvidia. Skipping."
     return 0
   fi
   run_root_script "${script_dir}/83_fix_nouveau_binding_fedora44.sh"
@@ -240,6 +260,14 @@ run_charging_diagnostics() {
 
 run_restore_gnome_extensions() {
   run_user_script "${script_dir}/91_restore_gnome_extensions_after_fedora44.sh"
+}
+
+run_enable_default_nvidia_offload() {
+  run_user_script "${script_dir}/84_enable_default_nvidia_offload.sh"
+}
+
+run_restore_default_intel_rendering() {
+  run_user_script "${script_dir}/85_restore_default_intel_rendering.sh"
 }
 
 run_32gb_ram_policy() {
@@ -350,10 +378,12 @@ Choose an action:
  12) Restore quiet boot
  13) NVIDIA Secure Boot + suspend step 1
  14) NVIDIA Secure Boot + suspend step 2
- 15) Fix nouveau binding NVIDIA GPU
+ 15) Fix NVIDIA GTX 1050 Ti legacy driver
  16) Charging diagnostics
  17) Restore known-working GNOME extension set
- 18) Exit
+ 18) Enable default NVIDIA app rendering
+ 19) Restore default Intel/system app rendering
+ 20) Exit
 EOF
 }
 
@@ -362,7 +392,7 @@ main() {
 
   while true; do
     show_menu
-    read -rp "Enter choice [1-18]: " choice
+    read -rp "Enter choice [1-20]: " choice
     case "${choice}" in
       1) recommended_flow ;;
       2) run_user_script "${script_dir}/10_storage_audit.sh" ;;
@@ -381,7 +411,9 @@ main() {
       15) run_nouveau_binding_fix ;;
       16) run_charging_diagnostics ;;
       17) run_restore_gnome_extensions ;;
-      18) exit 0 ;;
+      18) run_enable_default_nvidia_offload ;;
+      19) run_restore_default_intel_rendering ;;
+      20) exit 0 ;;
       *) echo "Invalid choice." ;;
     esac
   done

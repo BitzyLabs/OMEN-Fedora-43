@@ -1,3 +1,16 @@
 codex resume 019dc3ad-9883-7e41-a10c-2eca3e8bcc14
 
  bash /home/bitzy/TuneUPScripts/OMEN-Fedora-43/00_fedora43_omen15_guided_setup.sh
+ 
+ Me
+ codex resume 019f5a1a-e038-7472-994d-b46a3a2daa55
+ 
+ Harshi
+ codex resume 019fd2fa-d870-7531-9fbd-447d359c6c89
+ 
+ MT5 EA
+ codex resume 019fe610-b60c-7461-b9a1-b0dfca9d57a6
+ 
+ STM32
+ codex resume 019fecc5-093f-7c51-967e-5d6d754eac75
+
